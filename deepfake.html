@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeepGuard | AI Deepfake Detector</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #e2e8f0;
+        }
+        
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(148, 163, 184, 0.1);
+        }
+
+        .drop-zone {
+            transition: all 0.3s ease;
+            background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='16' ry='16' stroke='%23334155FF' stroke-width='2' stroke-dasharray='12%2c 12' stroke-dashoffset='0' stroke-linecap='square'/%3e%3c/svg%3e");
+        }
+
+        .drop-zone.dragover {
+            background-color: rgba(59, 130, 246, 0.1);
+            border-color: #3b82f6;
+            transform: scale(1.01);
+        }
+
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: #10b981;
+            box-shadow: 0 0 10px #10b981;
+            animation: scan 2s linear infinite;
+            display: none;
+        }
+
+        @keyframes scan {
+            0% { top: 0; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+
+        .result-bar {
+            transition: width 1s ease-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden">
+    
+    <!-- Background Elements -->
+    <div class="absolute top-0 left-0 w-full h-full overflow-hidden -z-10">
+        <div class="absolute top-[-10%] left-[-10%] w-96 h-96 bg-blue-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob"></div>
+        <div class="absolute top-[-10%] right-[-10%] w-96 h-96 bg-purple-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-2000"></div>
+        <div class="absolute bottom-[-20%] left-[20%] w-96 h-96 bg-pink-600 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-4000"></div>
+    </div>
+
+    <div class="w-full max-w-2xl">
+        <!-- Header -->
+        <div class="text-center mb-10">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-500 to-purple-600 mb-4 shadow-lg shadow-blue-500/20">
+                <i class="fa-solid fa-shield-halved text-2xl text-white"></i>
+            </div>
+            <h1 class="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-400 mb-2">
+                DeepGuard AI
+            </h1>
+            <p class="text-slate-400">Advanced Neural Network for Deepfake Detection</p>
+        </div>
+
+        <!-- Main Card -->
+        <div class="glass-panel rounded-3xl p-8 shadow-2xl relative overflow-hidden">
+            <!-- Scanning Animation Overlay -->
+            <div id="scanOverlay" class="absolute inset-0 bg-slate-900/80 z-20 hidden flex-col items-center justify-center backdrop-blur-sm">
+                <div class="relative w-64 h-64 border-2 border-emerald-500/30 rounded-lg overflow-hidden mb-4">
+                    <div class="scan-line block"></div>
+                    <img src="https://media.istockphoto.com/id/1191535805/vector/wireframe-head.jpg?s=612x612&w=0&k=20&c=p727tJ0y_3E4_YqgW65T7q5o1-H9bN0M3u5k1-n4v4s=" alt="Scanning" class="w-full h-full object-cover opacity-50 grayscale">
+                </div>
+                <p class="text-emerald-400 font-mono animate-pulse">ANALYZING FRAME DATA...</p>
+            </div>
+
+            <!-- Upload Area -->
+            <div id="dropZone" class="drop-zone rounded-2xl p-10 text-center cursor-pointer relative h-64 flex flex-col items-center justify-center group">
+                <input type="file" id="fileInput" class="hidden" accept="image/*,video/*">
+                
+                <div class="w-20 h-20 bg-slate-800 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300">
+                    <i class="fa-solid fa-cloud-arrow-up text-3xl text-blue-400"></i>
+                </div>
+                
+                <h3 class="text-xl font-semibold mb-2">Drop Video or Image Here</h3>
+                <p class="text-sm text-slate-500 mb-6">Supports MP4, AVI, JPG, PNG (Max 50MB)</p>
+                
+                <button class="px-6 py-2 bg-slate-800 hover:bg-slate-700 rounded-full text-sm font-medium transition-colors border border-slate-700">
+                    Browse Files
+                </button>
+            </div>
+
+            <!-- Preview Area (Hidden by default) -->
+            <div id="previewArea" class="hidden mt-6">
+                <div class="flex items-center bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                    <div class="w-12 h-12 bg-slate-700 rounded-lg flex items-center justify-center mr-4">
+                        <i id="fileIcon" class="fa-solid fa-file-video text-slate-400"></i>
+                    </div>
+                    <div class="flex-1">
+                        <h4 id="fileName" class="text-sm font-medium truncate">video.mp4</h4>
+                        <p id="fileSize" class="text-xs text-slate-500">0 MB</p>
+                    </div>
+                    <button id="removeFile" class="p-2 hover:bg-slate-700 rounded-full text-slate-400 hover:text-red-400 transition-colors">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                
+                <button id="analyzeBtn" class="w-full mt-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-blue-600/20 transition-all transform hover:scale-[1.02]">
+                    Analyze Authenticity
+                </button>
+            </div>
+
+            <!-- Results Area (Hidden by default) -->
+            <div id="resultArea" class="hidden mt-8 pt-8 border-t border-slate-700/50">
+                <div class="flex items-center justify-between mb-6">
+                    <div>
+                        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">PREDICTION</p>
+                        <h2 id="predictionText" class="text-3xl font-bold">REAL</h2>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-xs text-slate-500 uppercase tracking-wider mb-1">CONFIDENCE</p>
+                        <h2 id="confidenceText" class="text-3xl font-bold">0%</h2>
+                    </div>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="h-4 bg-slate-800 rounded-full overflow-hidden relative">
+                    <div id="probabilityBar" class="h-full bg-emerald-500 result-bar relative" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between mt-2 text-xs text-slate-500 font-mono">
+                    <span>REAL</span>
+                    <span>FAKE</span>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-2 gap-4 mt-6">
+                    <div class="bg-slate-800/50 p-3 rounded-lg border border-slate-700">
+                        <p class="text-xs text-slate-500 mb-1">Frames Analyzed</p>
+                        <p id="framesAnalyzed" class="font-mono text-lg">0</p>
+                    </div>
+                    <div class="bg-slate-800/50 p-3 rounded-lg border border-slate-700">
+                        <p class="text-xs text-slate-500 mb-1">Probability Score</p>
+                        <p id="rawScore" class="font-mono text-lg">0.0000</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <p class="text-center text-slate-600 text-xs mt-6">
+            Note: This system uses a local MesoNet model. Results are probabilistic.
+        </p>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewArea = document.getElementById('previewArea');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const removeFile = document.getElementById('removeFile');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const scanOverlay = document.getElementById('scanOverlay');
+        const resultArea = document.getElementById('resultArea');
+        const fileIcon = document.getElementById('fileIcon');
+
+        let currentFile = null;
+
+        // Drag & Drop Handling
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight(e) {
+            dropZone.classList.add('dragover');
+        }
+
+        function unhighlight(e) {
+            dropZone.classList.remove('dragover');
+        }
+
+        dropZone.addEventListener('drop', handleDrop, false);
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', handleFiles);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            handleFiles({ target: { files: files } });
+        }
+
+        function handleFiles(e) {
+            const file = e.target.files[0];
+            if (file) {
+                currentFile = file;
+                showPreview(file);
+            }
+        }
+
+        function showPreview(file) {
+            dropZone.classList.add('hidden');
+            previewArea.classList.remove('hidden');
+            resultArea.classList.add('hidden');
+            
+            fileName.textContent = file.name;
+            fileSize.textContent = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
+            
+            // Set Icon
+            if(file.type.startsWith('image/')) {
+                fileIcon.className = "fa-solid fa-file-image text-purple-400";
+            } else {
+                fileIcon.className = "fa-solid fa-file-video text-blue-400";
+            }
+        }
+
+        removeFile.addEventListener('click', (e) => {
+            e.stopPropagation(); // Prevent triggering dropZone click
+            currentFile = null;
+            fileInput.value = '';
+            dropZone.classList.remove('hidden');
+            previewArea.classList.add('hidden');
+            resultArea.classList.add('hidden');
+        });
+
+        analyzeBtn.addEventListener('click', async () => {
+            if (!currentFile) return;
+
+            // UI State: Scanning
+            scanOverlay.classList.remove('hidden');
+            scanOverlay.classList.add('flex');
+            
+            const formData = new FormData();
+            formData.append('file', currentFile);
+
+            try {
+                // Send request to the Flask backend running on port 5001
+                const response = await fetch('http://127.0.0.1:5001/analyze', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                // Handle non-OK responses with useful messages
+                if (!response.ok) {
+                    let errMsg = `${response.status} ${response.statusText}`;
+                    try {
+                        const errJson = await response.json();
+                        if (errJson && errJson.error) errMsg = errJson.error;
+                        else errMsg = JSON.stringify(errJson);
+                    } catch (e) {
+                        try {
+                            const text = await response.text();
+                            if (text) errMsg = text;
+                        } catch (e2) {
+                            // ignore
+                        }
+                    }
+                    console.error('Server error:', errMsg);
+                    alert('Analysis failed: ' + errMsg);
+                    resetUI();
+                    return;
+                }
+
+                // Parse JSON body safely
+                let data;
+                try {
+                    data = await response.json();
+                } catch (e) {
+                    const text = await response.text();
+                    console.error('Invalid JSON from server:', text);
+                    alert('Analysis failed: invalid response from server');
+                    resetUI();
+                    return;
+                }
+
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    resetUI();
+                    return;
+                }
+
+                showResults(data);
+
+            } catch (error) {
+                console.error('Network or fetch error:', error);
+                alert('Analysis failed (network/server). Please ensure the backend is running.');
+                resetUI();
+            }
+        });
+
+        function showResults(data) {
+            // Hide scanning overlay and preview area
+            scanOverlay.classList.add('hidden');
+            scanOverlay.classList.remove('flex');
+            previewArea.classList.add('hidden');
+            
+            // Show results area
+            resultArea.classList.remove('hidden');
+
+            const predictionText = document.getElementById('predictionText');
+            const confidenceText = document.getElementById('confidenceText');
+            const probabilityBar = document.getElementById('probabilityBar');
+            const framesAnalyzed = document.getElementById('framesAnalyzed');
+            const rawScore = document.getElementById('rawScore');
+
+            // Update Text
+            predictionText.textContent = data.prediction;
+            confidenceText.textContent = data.confidence + '%';
+            framesAnalyzed.textContent = data.frames_analyzed;
+            rawScore.textContent = data.fake_probability.toFixed(4);
+
+            // Update Colors & Bar
+            if (data.prediction === 'FAKE') {
+                predictionText.className = "text-3xl font-bold text-red-500";
+                probabilityBar.className = "h-full bg-red-500 result-bar";
+                probabilityBar.style.width = (data.fake_probability * 100) + '%';
+            } else {
+                predictionText.className = "text-3xl font-bold text-emerald-500";
+                probabilityBar.className = "h-full bg-emerald-500 result-bar";
+                probabilityBar.style.width = ((1 - data.fake_probability) * 100) + '%';
+            }
+        }
+
+        function resetUI() {
+            scanOverlay.classList.add('hidden');
+            scanOverlay.classList.remove('flex');
+            dropZone.classList.remove('hidden');
+            previewArea.classList.add('hidden');
+            resultArea.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>

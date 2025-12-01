@@ -1,0 +1,8 @@
+# Recommended ranges for Python 3.13.1
+# Use ranges (not pinning) to allow wheels compatible with your platform
+Flask>=2.3.3,<3.0
+Flask-CORS>=4.0.0
+numpy>=1.26.0,<2.0
+Pillow>=10.0.0
+opencv-python>=4.8.0
+Werkzeug>=2.3.7,<3.0
